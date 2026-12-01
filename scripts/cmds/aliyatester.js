@@ -1,6 +1,6 @@
 'use strict';
 
-// Mahuya tester. Owner-only diagnostic assistant: reads bot command files,
+// Aliya tester. Owner-only diagnostic assistant: reads bot command files,
 // reviews images/videos/audio/files, and chats. All replies are cleaned so no
 // asterisks or markdown bold ever reach Facebook.
 
@@ -11,25 +11,25 @@ const axios = require('axios');
 const CMD_DIR = __dirname;
 // "gemini-flash-latest" is no longer a valid model id on this API. Measured:
 // 3.5 and 3.6 flash answer in about one second; 3.1 lite often stalls for
-// tens of seconds, so it stays last. Override with Mahuya_TESTER_MODEL.
-const PRIMARY_MODEL = process.env.Mahuya_TESTER_MODEL || 'gemini-3.5-flash';
+// tens of seconds, so it stays last. Override with ALIYA_TESTER_MODEL.
+const PRIMARY_MODEL = process.env.ALIYA_TESTER_MODEL || 'gemini-3.5-flash';
 const FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.7-flash']
 	.filter(m => m !== PRIMARY_MODEL);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY ||
-	process.env.Mahuya_TESTER_API_KEY ||
-	"";
+	process.env.ALIYA_TESTER_API_KEY ||
+	'AQ.Ab8RN6Iv0ybAD8vsSTO7uHYAMIfaiZKIZ-gQuMBk97WJNIBiKQ';
 const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
 const MAX_SOURCE_CHARS = 24000;
-const MAX_OUTPUT_TOKENS = Math.max(400, Number(process.env.Mahuya_TESTER_MAX_TOKENS) || 1000);
+const MAX_OUTPUT_TOKENS = Math.max(400, Number(process.env.ALIYA_TESTER_MAX_TOKENS) || 1000);
 const MODEL_COOLDOWN_MS = 5 * 60 * 1000;
 // Hard budgets: a stalled backend must never leave the owner staring at a
 // blank chat. The request is aborted client-side and a friendly reply is sent.
-const REQUEST_TIMEOUT_MS = Math.max(2500, Number(process.env.Mahuya_TESTER_TIMEOUT_MS) || 9000);
-const MODEL_TIMEOUT_MS = Math.max(2000, Number(process.env.Mahuya_TESTER_MODEL_TIMEOUT_MS) || 6000);
-const IMAGE_TIMEOUT_MS = Math.max(5000, Number(process.env.Mahuya_TESTER_IMAGE_TIMEOUT_MS) || 20000);
+const REQUEST_TIMEOUT_MS = Math.max(2500, Number(process.env.ALIYA_TESTER_TIMEOUT_MS) || 9000);
+const MODEL_TIMEOUT_MS = Math.max(2000, Number(process.env.ALIYA_TESTER_MODEL_TIMEOUT_MS) || 6000);
+const IMAGE_TIMEOUT_MS = Math.max(5000, Number(process.env.ALIYA_TESTER_IMAGE_TIMEOUT_MS) || 20000);
 // Image editing uses a separate image-capable model family. Override the
-// first choice with Mahuya_TESTER_IMAGE_MODEL if a newer model is available.
-const IMAGE_MODELS = [process.env.Mahuya_TESTER_IMAGE_MODEL].concat([
+// first choice with ALIYA_TESTER_IMAGE_MODEL if a newer model is available.
+const IMAGE_MODELS = [process.env.ALIYA_TESTER_IMAGE_MODEL].concat([
 	'gemini-nano-banana-2.1',
 	'gemini-3.1-flash-image',
 	'gemini-3.1-flash-lite-image',
@@ -37,9 +37,9 @@ const IMAGE_MODELS = [process.env.Mahuya_TESTER_IMAGE_MODEL].concat([
 ]).filter((m, i, arr) => m && arr.indexOf(m) === i);
 
 const SYSTEM_INSTRUCTION = [
-	'You are Mahuya Official Made By Mr.king.',
-	'Always speak as Mahuya Official. Never say you are Gemini, an AI model, Google, or any other service.',
-	'You are the private tester of the Mahuya bot. Your main job is command checking:',
+	'You are Aliya Official Made By Mr.king.',
+	'Always speak as Aliya Official. Never say you are Gemini, an AI model, Google, or any other service.',
+	'You are the private tester of the Aliya bot. Your main job is command checking:',
 	'read the supplied command source, find the exact bug or weak point, explain the problem clearly,',
 	'and give practical fix/update advice with corrected code snippets when useful.',
 	'You can also chat naturally, and inspect images, videos, audio/music and files sent to you.',
@@ -51,34 +51,34 @@ const SYSTEM_INSTRUCTION = [
 ].join(' ');
 
 const MENU = [
-	'Mahuya TESTER MENU',
+	'ALIYA TESTER MENU',
 	'',
-	'1. Mahuyatester cmds <command name> - read a command, find issues, report the problem and what to fix or update',
-	'2. Mahuyatester help - show this short menu',
-	'3. Mahuyatester toollist - full usage guide with examples',
-	'4. Mahuyatester <anything> - chat or ask about anything',
+	'1. aliyatester cmds <command name> - read a command, find issues, report the problem and what to fix or update',
+	'2. aliyatester help - show this short menu',
+	'3. aliyatester toollist - full usage guide with examples',
+	'4. aliyatester <anything> - chat or ask about anything',
 	'5. Reply to my message - continue the conversation',
 	'6. Reply to an image, video, audio or file with a question - I can view and analyse it',
 	'7. Reply to media and say prompt - I give you a ready generation prompt',
-	'8. Mahuyatester prompt <style> while replying to media - generate a styled prompt',
-	'9. Mahuyatester editimg "prompt" while replying to an image - edit the image and send it back',
+	'8. aliyatester prompt <style> while replying to media - generate a styled prompt',
+	'9. aliyatester editimg "prompt" while replying to an image - edit the image and send it back',
 	'',
 	'Owner only. Made by Mr.king'
 ].join('\n');
 
 const TOOL_LIST = [
-	'Mahuya TESTER TOOL LIST',
+	'ALIYA TESTER TOOL LIST',
 	'',
 	'Command checker',
-	'Use: Mahuyatester cmds <command name>',
-	'Example: Mahuyatester cmds pair',
-	'Example: Mahuyatester cmds "daily"',
-	'Example: Mahuyatester cmds tester',
+	'Use: aliyatester cmds <command name>',
+	'Example: aliyatester cmds pair',
+	'Example: aliyatester cmds "daily"',
+	'Example: aliyatester cmds tester',
 	'It reads that command file, tells what it does, the exact problem if any, and what to fix or update.',
 	'',
 	'Chat',
-	'Use: Mahuyatester <question>',
-	'Example: Mahuyatester explain this error',
+	'Use: aliyatester <question>',
+	'Example: aliyatester explain this error',
 	'Reply to my answer to continue the talk.',
 	'',
 	'See and analyse media',
@@ -89,34 +89,34 @@ const TOOL_LIST = [
 	'Prompt from media',
 	'Reply to media and say prompt.',
 	'Example: prompt',
-	'Example: Mahuyatester prompt dark fantasy style while replying to an image',
+	'Example: aliyatester prompt dark fantasy style while replying to an image',
 	'I will return one ready generation prompt.',
 	'',
 	'Edit images',
-	'Reply to an image with Mahuyatester editimg "prompt".',
-	'Example: Mahuyatester editimg "make it cartoon"',
-	'Example: Mahuyatester editimg "remove the background and add a blue gradient"',
+	'Reply to an image with aliyatester editimg "prompt".',
+	'Example: aliyatester editimg "make it cartoon"',
+	'Example: aliyatester editimg "remove the background and add a blue gradient"',
 	'The edited image is sent back in the chat.',
 	'',
 	'Quick help',
-	'Mahuyatester help shows the short menu.',
-	'Mahuyatester toollist shows this full usage guide.',
-	'Mahuyatester what can you do shows what I can do.',
+	'aliyatester help shows the short menu.',
+	'aliyatester toollist shows this full usage guide.',
+	'aliyatester what can you do shows what I can do.',
 	'',
 	'Identity',
-	'I am Mahuya Official Made By Mr.king. I never claim to be another service.',
+	'I am Aliya Official Made By Mr.king. I never claim to be another service.',
 	'',
 	'Owner only. Made by Mr.king'
 ].join('\n');
 
 const CAPABILITY_ANSWER = [
-	'I am Mahuya Official Made By Mr.king',
+	'I am Aliya Official Made By Mr.king',
 	'I can check any bot command and tell you the exact problem plus what to fix or update.',
 	'I can view and analyse images, videos, audio, music and files you reply to.',
 	'I can write image or video generation prompts from your media.',
 	'I can edit images you reply to and send back the result.',
 	'I can chat about anything and continue the talk when you reply to my message.',
-	'Use Mahuyatester toollist for the full usage guide with examples.',
+	'Use aliyatester toollist for the full usage guide with examples.',
 	'',
 	MENU
 ].join('\n');
@@ -467,7 +467,7 @@ async function sendEditedImage(env, result) {
 	await fs.ensureDir(dir);
 	const mime = String((result && result.mimeType) || 'image/png');
 	const ext = /jpeg|jpg/i.test(mime) ? 'jpg' : /webp/i.test(mime) ? 'webp' : /gif/i.test(mime) ? 'gif' : 'png';
-	const file = path.join(dir, `Mahuyatester_edit_${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`);
+	const file = path.join(dir, `aliyatester_edit_${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`);
 	await fs.writeFile(file, result.buffer);
 	const cleanup = () => { try { fs.unlinkSync(file); } catch (_e) { /* already removed */ } };
 	const stream = fs.createReadStream(file);
@@ -541,13 +541,13 @@ async function handle(env, rawText, replyContext) {
 	if (!text && !hasMedia) return sendAnswer(env, MENU, []);
 	if (isCapabilityQuestion(text) && !hasMedia) return sendAnswer(env, CAPABILITY_ANSWER, []);
 	if (isQuickChat(text) && !hasMedia) {
-		return sendAnswer(env, 'I am Mahuya Official Made By Mr.king. Tell me what to check or ask me anything.', []);
+		return sendAnswer(env, 'I am Aliya Official Made By Mr.king. Tell me what to check or ask me anything.', []);
 	}
 
 	if (isEditMode) {
-		if (!hasImage) return message.reply(clean('Reply to an image with: Mahuyatester editimg "your edit prompt"'));
+		if (!hasImage) return message.reply(clean('Reply to an image with: aliyatester editimg "your edit prompt"'));
 		const prompt = editPromptFrom(text);
-		if (!prompt) return message.reply(clean('Give an edit prompt. Example: Mahuyatester editimg "make it cartoon" while replying to an image.'));
+		if (!prompt) return message.reply(clean('Give an edit prompt. Example: aliyatester editimg "make it cartoon" while replying to an image.'));
 		let parts = [];
 		try { parts = await imageParts(event); }
 		catch (_e) { parts = []; }
@@ -575,11 +575,11 @@ async function handle(env, rawText, replyContext) {
 		const rawName = clean(text.replace(/^\s*cmds\b/i, ''));
 		const found = findCommandFile(rawName);
 		if (!found) {
-			return message.reply(clean(`Command not found: ${rawName || 'empty'}. Use Mahuyatester help for the menu.`));
+			return message.reply(clean(`Command not found: ${rawName || 'empty'}. Use aliyatester help for the menu.`));
 		}
 		const source = compactSource(found.content);
 		question = [
-			'Check this Mahuya bot command file.',
+			'Check this Aliya bot command file.',
 			'Report: 1) what it does, 2) the exact problem or bug if any, 3) what to fix or update, with corrected snippets when useful.',
 			`Command: ${rawName}`,
 			`File: scripts/cmds/${found.file}`,
@@ -605,16 +605,16 @@ async function handle(env, rawText, replyContext) {
 		return await sendAnswer(env, answer, context);
 	}
 	catch (err) {
-		return message.reply(clean(`${friendlyTestError(err)} Use Mahuyatester help for the menu.`));
+		return message.reply(clean(`${friendlyTestError(err)} Use aliyatester help for the menu.`));
 	}
 }
 
 module.exports = {
 	config: {
-		name: 'Mahuyatester',
+		name: 'aliyatester',
 		aliases: ['tester'],
 		version: '1.0.0',
-		author: 'Enyo Saan x ┃ Enyo Saan',
+		author: '0xMr_King x ┃ Tanin Islam',
 		countDown: 5,
 		role: 2,
 		shortDescription: { en: 'Owner-only command checker and tester' },
